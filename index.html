@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>과호흡 간호 시뮬레이터</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #fff3e0; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #ui-layer { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; }
+  .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .badge { background: rgba(45, 55, 72, 0.88); color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+  .controls-hint { background: rgba(255, 255, 255, 0.88); color: #333; padding: 6px 10px; border-radius: 12px; font-size: 11px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); text-align: right; line-height: 1.3; }
+  .name-tag { position: fixed; z-index: 5; transform: translate(-50%, -100%); background: rgba(0, 0, 0, 0.78); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 13px; font-weight: bold; white-space: nowrap; pointer-events: none; }
+  .speech-bubble { position: fixed; z-index: 6; transform: translate(-50%, -130%); background: #fff; color: #1a202c; padding: 8px 14px; border-radius: 16px; font-size: 14px; font-weight: 700; box-shadow: 0 4px 15px rgba(0,0,0,0.18); border: 2px solid #319795; white-space: nowrap; display: none; }
+  .speech-bubble::after { content: ''; position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); border-width: 8px 8px 0; border-style: solid; border-color: #319795 transparent transparent; }
+  #monitor-panel { pointer-events: auto; background: rgba(26, 32, 44, 0.94); color: #f7fafc; border-radius: 16px; padding: 12px 14px; width: 100%; max-width: 360px; margin: 4px auto auto; box-shadow: 0 8px 20px rgba(0,0,0,0.28); border: 1px solid #4a5568; display: none; }
+  .monitor-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #4a5568; padding-bottom: 6px; margin-bottom: 8px; }
+  .rr-box { background: #2b6cb0; padding: 3px 9px; border-radius: 8px; font-weight: bold; font-size: 13px; }
+  .abga-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; font-size: 12px; }
+  .abga-item { background: #2d3748; padding: 6px 8px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .val-high { color: #63b3ed; font-weight: bold; }
+  .val-low { color: #fc8181; font-weight: bold; }
+  .val-norm { color: #e2e8f0; font-weight: bold; }
+  .ph-bar-wrap { margin-top: 4px; }
+  .ph-labels { display: flex; justify-content: space-between; font-size: 10px; color: #cbd5e0; margin-bottom: 3px; }
+  .ph-bar { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e53e3e 0%, #e53e3e 35%, #a0aec0 35%, #a0aec0 65%, #3182ce 65%, #3182ce 100%); position: relative; }
+  .ph-marker { position: absolute; top: -4px; width: 6px; height: 18px; background: #fff; border: 2px solid #1a202c; border-radius: 3px; transform: translateX(-50%); transition: left 1s ease; }
+  .bottom-area { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+  .bottom-card { pointer-events: auto; background: rgba(255, 255, 255, 0.96); border-radius: 18px; padding: 14px 16px; width: 100%; max-width: 480px; box-shadow: 0 8px 25px rgba(0,0,0,0.14); border: 1px solid #fed7aa; }
+  .step-title { font-size: 15px; font-weight: 700; color: #2d3748; margin-bottom: 8px; line-height: 1.4; }
+  .options { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .opt-btn { background: #edf2f7; border: 2px solid transparent; padding: 11px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; color: #1a202c; text-align: left; cursor: pointer; }
+  .opt-btn.correct { background: #ebf8ff; border-color: #3182ce; color: #2b6cb0; }
+  .opt-btn.wrong { background: #fff5f5; border-color: #e53e3e; color: #c53030; }
+  .feedback { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.4; display: none; }
+  .feedback.info { background: #ebf8ff; color: #2c5282; border-left: 4px solid #3182ce; }
+  .feedback.err { background: #fff5f5; color: #9b2c2c; border-left: 4px solid #e53e3e; }
+  .next-btn { margin-top: 10px; width: 100%; background: #dd6b20; color: #fff; border: none; padding: 12px; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .summary-box { background: #fefcbf; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 700; color: #744210; text-align: center; margin-bottom: 6px; }
+  #joystick-zone { position: fixed; left: 20px; bottom: 20px; width: 110px; height: 110px; z-index: 20; pointer-events: auto; touch-action: none; }
+  #joystick-base { width: 100%; height: 100%; border-radius: 50%; background: rgba(45, 55, 72, 0.28); border: 2px solid rgba(255, 255, 255, 0.65); position: relative; backdrop-filter: blur(2px); }
+  #joystick-stick { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); box-shadow: 0 3px 10px rgba(0,0,0,0.3); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  @media (max-width: 768px) {
+    #joystick-zone { bottom: 185px; left: 16px; width: 96px; height: 96px; }
+    #joystick-stick { width: 40px; height: 40px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://jsdelivr.net",
+    "three/addons/": "https://jsdelivr.net"
+  }
+}
+</script>
+</head>
+<body>
+<div id="canvas-container"></div>
+<div id="ui-layer">
+  <div class="top-bar">
+    <div class="badge">교육용 가상 사례</div>
+    <div class="controls-hint">화면 드래그: 시점 회전<br>좌측 스틱: 방 이동</div>
+  </div>
+  <div id="monitor-panel">
+    <div class="monitor-header">
+      <span style="font-weight:700; font-size:14px;">ABGA 검사 결과</span>
+      <span class="rr-box">호흡수: <span id="rr-val">32</span>회/분</span>
+    </div>
+    <div class="abga-grid">
+      <div class="abga-item"><span>pH (7.35~7.45)</span><span id="ph-val" class="val-high">7.50 ↑</span></div>
+      <div class="abga-item"><span>PaCO₂ (35~45)</span><span id="paco2-val" class="val-low">28 ↓</span></div>
+      <div class="abga-item"><span>HCO₃⁻ (22~26)</span><span id="hco3-val" class="val-norm">23</span></div>
+      <div class="abga-item"><span>PaO₂ (80~100)</span><span id="pao2-val" class="val-norm">100</span></div>
+    </div>
+    <div class="ph-bar-wrap">
+      <div class="ph-labels"><span>산성 (7.20)</span><span>정상 (7.40)</span><span>염기성 (7.60)</span></div>
+      <div class="ph-bar"><div id="ph-marker" class="ph-marker" style="left: 78%;"></div></div>
+    </div>
+  </div>
+  <div class="bottom-area">
+    <div class="bottom-card" id="dialog-card">
+      <div class="step-title" id="step-text">1. 학생이 숨을 가쁘게 몰아쉬며 땀을 흘리고 있습니다.</div>
+      <div class="options" id="options-box"></div>
+      <div class="feedback" id="feedback-box"></div>
+      <button class="next-btn" id="next-btn">다음</button>
+    </div>
+  </div>
+</div>
+
+<div id="joystick-zone">
+  <div id="joystick-base">
+    <div id="joystick-stick"></div>
+  </div>
+</div>
+
+<div id="tag-patient" class="name-tag">과호흡 환자</div>
+<div id="tag-nurse" class="name-tag">간호사</div>
+<div id="speech-nurse" class="speech-bubble">괜찮으세요?</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const container = document.getElementById('canvas-container');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xfff3e0);
+scene.fog = new THREE.Fog(0xfff3e0, 12, 28);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 2.4, 5.8);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(0, 0.85, 0);
+controls.maxPolarAngle = Math.PI / 2 - 0.05;
+controls.minDistance = 2.2;
+controls.maxDistance = 12;
+
+const hemiLight = new THREE.HemisphereLight(0xfff8e7, 0xe6ccb2, 1.2);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffb74d, 1.4);
+dirLight.position.set(4, 7, 5);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+const pointLight = new THREE.PointLight(0xffcc80, 0.9, 14);
+pointLight.position.set(-2, 3, 3);
+scene.add(pointLight);
+
+const mat = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75 });
+
+const floor = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 0.2, 24), mat(0xf5deb3));
+floor.position.y = -0.1;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const wall1 = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 0.2), mat(0xffe0b2));
+wall1.position.set(0, 2, -3.5);
+wall1.receiveShadow = true;
+scene.add(wall1);
+
+const wall2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 10), mat(0xffcc80));
+wall2.position.set(-4.5, 2, 0);
+wall2.receiveShadow = true;
+scene.add(wall2);
+
+const bedBase = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.2), mat(0xd7ccc8));
+bedBase.position.set(-0.6, 0.25, -0.3);
+bedBase.castShadow = true;
+bedBase.receiveShadow = true;
+scene.add(bedBase);
+
+const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.2, 1.1), mat(0xffffff));
+mattress.position.set(-0.6, 0.6, -0.3);
+mattress.castShadow = true;
+scene.add(mattress);
+const patient = new THREE.Group();
+patient.position.set(-0.6, 0.7, -0.2);
+scene.add(patient);
+const pTorso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.42), mat(0xf6e05e));
+pTorso.position.y = 0.55;
+pTorso.castShadow = true;
+patient.add(pTorso);
+const pLegs = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.25, 0.72), mat(0x4a5568));
+pLegs.position.set(0, 0.12, 0.35);
+patient.add(pLegs);
+const pHeadGroup = new THREE.Group();
+pHeadGroup.position.set(0, 1.25, 0);
+patient.add(pHeadGroup);
+const pHead = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), mat(0xfed7aa));
+pHead.castShadow = true;
+pHeadGroup.add(pHead);
+const pHair = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 1), mat(0x5d4037));
+pHair.position.set(0, 0.08, -0.05);
+pHair.scale.set(1.02, 0.9, 1.05);
+pHeadGroup.add(pHair);
+const cheekL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.02, 8), mat(0xf687b3));
+cheekL.rotation.x = Math.PI / 2;
+cheekL.position.set(-0.17, -0.04, 0.3);
+pHeadGroup.add(cheekL);
+const cheekR = cheekL.clone();
+cheekR.position.x = 0.17;
+pHeadGroup.add(cheekR);
+const eyeMat = mat(0x1a202c);
+const pEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.02), eyeMat);
+pEyeL.position.set(-0.11, 0.04, 0.32);
+pHeadGroup.add(pEyeL);
+const pEyeR = pEyeL.clone();
+pEyeR.position.x = 0.11;
+pHeadGroup.add(pEyeR);
+const pMouth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.035, 0.02), mat(0xc53030));
+pMouth.position.set(0, -0.1, 0.32);
+pHeadGroup.add(pMouth);
+const sweatDrops = [];
+for (let i = 0; i < 3; i++) {
+const drop = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.095, 6), mat(0x63b3ed));
+drop.position.set((i - 1) * 0.28, 0.16, 0.24);
+pHeadGroup.add(drop);
+sweatDrops.push({ mesh: drop, offset: i * 1.1 });
+}
+const nurse = new THREE.Group();
+nurse.position.set(4.2, 0, 0.3);
+nurse.visible = false;
+scene.add(nurse);
+const nLegs = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.7, 8), mat(0x285e61));
+nLegs.position.y = 0.35;
+nLegs.castShadow = true;
+nurse.add(nLegs);
+const nTorso = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.82, 0.4), mat(0x319795));
+nTorso.position.y = 1.05;
+nTorso.castShadow = true;
+nurse.add(nTorso);
+const nArmL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.16), mat(0x319795));
+nArmL.position.set(-0.44, 1.1, 0);
+nurse.add(nArmL);
+const nArmR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.16), mat(0x319795));
+nArmR.position.set(0.44, 1.1, 0);
+nurse.add(nArmR);
+const nHead = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.5), mat(0xffffff));
+nHead.position.y = 1.76;
+nHead.castShadow = true;
+nurse.add(nHead);
+const nScreen = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.38, 0.04), mat(0x1a202c));
+nScreen.position.set(0, 1.76, 0.25);
+nurse.add(nScreen);
+const nEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.02), mat(0xffffff));
+nEyeL.position.set(-0.11, 1.81, 0.27);
+nurse.add(nEyeL);
+const nEyeR = nEyeL.clone();
+nEyeR.position.x = 0.11;
+nurse.add(nEyeR);
+const nSmile = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.04, 0.02), mat(0xffffff));
+nSmile.position.set(0, 1.68, 0.27);
+nurse.add(nSmile);
+const nCap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.26), mat(0xffffff));
+nCap.position.set(0, 2.1, 0);
+nurse.add(nCap);
+const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.02), mat(0x319795));
+crossH.position.set(0, 2.1, 0.14);
+nurse.add(crossH);
+const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.13, 0.02), mat(0x319795));
+crossV.position.set(0, 2.1, 0.14);
+nurse.add(crossV);
+let step = 1;
+let wrongCount = 0;
+let nurseTargetX = 4.2;
+let isRecovered = false;
+let isPanicking = false;
+let monitorLerp = 0;
+const stepText = document.getElementById('step-text');
+const optionsBox = document.getElementById('options-box');
+const feedbackBox = document.getElementById('feedback-box');
+const nextBtn = document.getElementById('next-btn');
+const monitorPanel = document.getElementById('monitor-panel');
+const speechNurse = document.getElementById('speech-nurse');
+const tagPatient = document.getElementById('tag-patient');
+const tagNurse = document.getElementById('tag-nurse');
+function renderStep() {
+optionsBox.innerHTML = '';
+feedbackBox.style.display = 'none';
+feedbackBox.className = 'feedback';
+nextBtn.style.display = 'block';
+speechNurse.style.display = 'none';
+if (step === 1) {
+nurse.visible = false;
+nurse.position.x = 4.2;
+nurseTargetX = 4.2;
+monitorPanel.style.display = 'none';
+isRecovered = false;
+isPanicking = false;
+monitorLerp = 0;
+updateMonitorDOM(0);
+pMouth.scale.set(1, 1.5, 1);
+stepText.textContent = '1. 학생이 숨을 가쁘게 몰아쉬며 땀을 흘리고 있습니다.';
+nextBtn.textContent = '다음';
+} else if (step === 2) {
+nurse.visible = true;
+nurseTargetX = 0.95;
+stepText.textContent = '2. 간호사가 다가와 상태를 확인합니다. 환자는 계속 숨을 몰아쉽니다.';
+nextBtn.textContent = '다음';
+} else if (step === 3) {
+nurse.visible = true;
+nurseTargetX = 0.95;
+monitorPanel.style.display = 'block';
+stepText.textContent = '3. 활력징후와 동맥혈가스분석(ABGA) 결과를 확인하세요.';
+nextBtn.textContent = '다음';
+} else if (step === 4) {
+monitorPanel.style.display = 'block';
+nextBtn.style.display = 'none';
+stepText.textContent = '4. 질문: 환자는 어떤 상황일까요?';
+const opts = [
+{ text: '① 호흡성 알칼리증', correct: true, msg: '정답입니다! 빠른 호흡으로 CO₂가 과다 배출되어 혈액이 염기성(알칼리성)이 되었습니다.' },
+{ text: '② 호흡성 산증', correct: false, msg: '오답입니다. 호흡성 산증은 호흡 저하로 CO₂가 축적되어 pH가 7.35 미만으로 낮아질 때 나타납니다.' },
+{ text: '③ 대사성 산증', correct: false, msg: '오답입니다. 대사성 산증은 HCO₃⁻ 감소와 함께 pH가 낮아지는 상태입니다.' }
+];
+opts.forEach(o => {
+const btn = document.createElement('button');
+btn.className = 'opt-btn';
+btn.textContent = o.text;
+btn.onclick = () => {
+if (o.correct) {
+btn.classList.add('correct');
+feedbackBox.textContent = o.msg;
+feedbackBox.className = 'feedback info';
+feedbackBox.style.display = 'block';
+Array.from(optionsBox.children).forEach(b => b.disabled = true);
+nextBtn.style.display = 'block';
+nextBtn.textContent = '다음';
+} else {
+wrongCount++;
+btn.classList.add('wrong');
+btn.disabled = true;
+feedbackBox.textContent = o.msg;
+feedbackBox.className = 'feedback err';
+feedbackBox.style.display = 'block';
+}
+};
+optionsBox.appendChild(btn);
+});
+} else if (step === 5) {
+monitorPanel.style.display = 'block';
+nextBtn.style.display = 'none';
+stepText.textContent = '5. 질문: 어떤 처치를 해야 할까요?';
+const opts = [
+{ text: '① 안심시키고 천천히 깊게 호흡 유도', correct: true, msg: '정답입니다! 환자를 진정시키고 호흡 속도를 늦추면 체내 CO₂ 농도가 정상으로 회복됩니다.' },
+{ text: '② 고농도 산소 마스크 즉시 적용', correct: false, msg: '오답입니다. 현재 PaO₂는 100으로 정상이므로 고농도 산소는 불필요하며 불안을 가중할 수 있습니다.' },
+{ text: '③ 진정제 즉시 투여', correct: false, msg: '오답입니다. 약물 투여보다 비약물적 정서 지지와 호흡 조절 유도가 우선입니다.' }
+];
+opts.forEach(o => {
+const btn = document.createElement('button');
+btn.className = 'opt-btn';
+btn.textContent = o.text;
+btn.onclick = () => {
+if (o.correct) {
+isPanicking = false;
+isRecovered = true;
+btn.classList.add('correct');
+Array.from(optionsBox.children).forEach(b => b.disabled = true);
+pMouth.scale.set(1.4, 0.7, 1);
+sweatDrops.forEach(s => s.mesh.visible = false);
+stepText.textContent = '처치 완료: 간호사의 안내에 따라 환자가 안정을 되찾았습니다.';
+feedbackBox.innerHTML = <div class="summary-box">과호흡 → CO₂ 과다 배출 → PaCO₂ ↓ → pH ↑</div>총 오답 횟수: <strong>${wrongCount}회</strong>;
+feedbackBox.className = 'feedback info';
+feedbackBox.style.display = 'block';
+nextBtn.style.display = 'block';
+nextBtn.textContent = '다시 하기';
+} else {
+wrongCount++;
+isPanicking = true;
+btn.classList.add('wrong');
+btn.disabled = true;
+feedbackBox.textContent = o.msg;
+feedbackBox.className = 'feedback err';
+feedbackBox.style.display = 'block';
+}
+};
+optionsBox.appendChild(btn);
+});
+}
+}
+nextBtn.onclick = () => {
+if (step < 5) {
+step++;
+renderStep();
+} else {
+step = 1;
+wrongCount = 0;
+sweatDrops.forEach(s => s.mesh.visible = true);
+renderStep();
+}
+};
+function updateMonitorDOM(t) {
+const rr = Math.round(32 + (16 - 32) * t);
+const ph = (7.50 + (7.41 - 7.50) * t).toFixed(2);
+const paco2 = Math.round(28 + (39 - 28) * t);
+const hco3 = Math.round(23 + (24 - 23) * t);
+const pao2 = Math.round(100 + (98 - 100) * t);
+document.getElementById('rr-val').textContent = rr;
+const phEl = document.getElementById('ph-val');
+const paco2El = document.getElementById('paco2-val');
+document.getElementById('hco3-val').textContent = hco3;
+document.getElementById('pao2-val').textContent = pao2;
+if (t < 0.7) {
+phEl.textContent = ${ph} ↑;
+phEl.className = 'val-high';
+paco2El.textContent = ${paco2} ↓;
+paco2El.className = 'val-low';
+} else {
+phEl.textContent = ph;
+phEl.className = 'val-norm';
+paco2El.textContent = paco2;
+paco2El.className = 'val-norm';
+}
+const pct = ((parseFloat(ph) - 7.20) / 0.40) * 100;
+document.getElementById('ph-marker').style.left = ${Math.max(5, Math.min(95, pct))}%;
+}
+const joyZone = document.getElementById('joystick-zone');
+const joyStick = document.getElementById('joystick-stick');
+let joyVector = { x: 0, y: 0 };
+let joyActiveId = null;
+function handleJoyMove(clientX, clientY) {
+const rect = joyZone.getBoundingClientRect();
+const centerX = rect.left + rect.width / 2;
+const centerY = rect.top + rect.height / 2;
+const maxDist = rect.width / 2 - 18;
+let dx = clientX - centerX;
+let dy = clientY - centerY;
+const dist = Math.hypot(dx, dy);
+if (dist > maxDist) {
+dx = (dx / dist) * maxDist;
+dy = (dy / dist) * maxDist;
+}
+joyStick.style.transform = translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px));
+joyVector.x = dx / maxDist;
+joyVector.y = dy / maxDist;
+}
+function resetJoy() {
+joyActiveId = null;
+joyVector = { x: 0, y: 0 };
+joyStick.style.transform = 'translate(-50%, -50%)';
+}
+joyZone.addEventListener('touchstart', e => {
+e.stopPropagation();
+const touch = e.changedTouches[0];
+joyActiveId = touch.identifier;
+handleJoyMove(touch.clientX, touch.clientY);
+}, { passive: false });
+joyZone.addEventListener('touchmove', e => {
+e.preventDefault();
+e.stopPropagation();
+for (let i = 0; i < e.changedTouches.length; i++) {
+if (e.changedTouches[i].identifier === joyActiveId) {
+handleJoyMove(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+}
+}
+}, { passive: false });
+joyZone.addEventListener('touchend', e => {
+e.stopPropagation();
+resetJoy();
+});
+joyZone.addEventListener('touchcancel', resetJoy);
+let mouseJoy = false;
+joyZone.addEventListener('mousedown', e => {
+e.stopPropagation();
+mouseJoy = true;
+handleJoyMove(e.clientX, e.clientY);
+});
+window.addEventListener('mousemove', e => {
+if (mouseJoy) handleJoyMove(e.clientX, e.clientY);
+});
+window.addEventListener('mouseup', () => {
+if (mouseJoy) {
+mouseJoy = false;
+resetJoy();
+}
+});
+const keys = {};
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup', e => keys[e.code] = false);
+function updateMovement(dt) {
+const speed = 3.5 * dt;
+const forward = new THREE.Vector3();
+camera.getWorldDirection(forward);
+forward.y = 0;
+forward.normalize();
+const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+const move = new THREE.Vector3();
+if (keys['ArrowUp'] || keys['KeyW']) move.add(forward);
+if (keys['ArrowDown'] || keys['KeyS']) move.sub(forward);
+if (keys['ArrowLeft'] || keys['KeyA']) move.sub(right);
+if (keys['ArrowRight'] || keys['KeyD']) move.add(right);
+if (Math.abs(joyVector.x) > 0.05 || Math.abs(joyVector.y) > 0.05) {
+move.addScaledVector(right, joyVector.x);
+move.addScaledVector(forward, -joyVector.y);
+}
+if (move.lengthSq() > 0) {
+if (move.lengthSq() > 1) move.normalize();
+move.multiplyScalar(speed);
+camera.position.add(move);
+controls.target.add(move);
+}
+}
+function updateLabels() {
+const pPos = new THREE.Vector3();
+patient.getWorldPosition(pPos);
+pPos.y += 1.75;
+pPos.project(camera);
+tagPatient.style.left = ${(pPos.x * 0.5 + 0.5) * window.innerWidth}px;
+tagPatient.style.top = ${(-pPos.y * 0.5 + 0.5) * window.innerHeight}px;
+tagPatient.style.opacity = pPos.z < 1 ? '1' : '0';
+if (nurse.visible) {
+const nPos = new THREE.Vector3();
+nurse.getWorldPosition(nPos);
+nPos.y += 2.35;
+nPos.project(camera);
+tagNurse.style.left = ${(nPos.x * 0.5 + 0.5) * window.innerWidth}px;
+tagNurse.style.top = ${(-nPos.y * 0.5 + 0.5) * window.innerHeight}px;
+tagNurse.style.opacity = nPos.z < 1 ? '1' : '0';
+if (step === 2 && Math.abs(nurse.position.x - nurseTargetX) < 0.15) {
+speechNurse.style.display = 'block';
+speechNurse.style.left = ${(nPos.x * 0.5 + 0.5) * window.innerWidth}px;
+speechNurse.style.top = ${(-nPos.y * 0.5 + 0.5) * window.innerHeight - 26}px;
+} else {
+speechNurse.style.display = 'none';
+}
+} else {
+tagNurse.style.opacity = '0';
+speechNurse.style.display = 'none';
+}
+}
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+renderStep();
+const clock = new THREE.Clock();
+function animate() {
+requestAnimationFrame(animate);
+const dt = Math.min(clock.getDelta(), 0.1);
+const elapsed = clock.getElapsedTime();
+updateMovement(dt);
+controls.update();
+const breathSpeed = isRecovered ? 2.2 : (isPanicking ? 11 : 7.5);
+const breathAmp = reducedMotion ? 0.01 : (isRecovered ? 0.04 : 0.09);
+const breath = Math.sin(elapsed * breathSpeed);
+pTorso.scale.set(1 + breath * breathAmp, 1 + breath * breathAmp * 0.6, 1 + breath * breathAmp);
+if (isPanicking && !reducedMotion) {
+pHeadGroup.rotation.y = Math.sin(elapsed * 18) * 0.18;
+} else {
+pHeadGroup.rotation.y = THREE.MathUtils.lerp(pHeadGroup.rotation.y, 0.25, dt * 4);
+}
+if (!isRecovered) {
+sweatDrops.forEach(s => {
+const cycle = (elapsed * (reducedMotion ? 0.2 : 1.2) + s.offset) % 1;
+s.mesh.position.y = 0.18 - cycle * 0.25;
+s.mesh.scale.setScalar(1 - cycle * 0.5);
+});
+}
+if (nurse.visible) {
+nurse.position.x = THREE.MathUtils.lerp(nurse.position.x, nurseTargetX, dt * (reducedMotion ? 10 : 3));
+if (Math.abs(nurse.position.x - nurseTargetX) > 0.05 && !reducedMotion) {
+nurse.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.06;
+} else {
+nurse.position.y = 0;
+}
+nurse.lookAt(patient.position.x, 0, patient.position.z);
+if (isRecovered) {
+const guide = Math.sin(elapsed * 2.2);
+const lift = reducedMotion ? 0.3 : (guide * 0.35 + 0.45);
+nArmL.rotation.x = -lift;
+nArmR.rotation.x = -lift;
+nArmL.position.y = 1.1 + lift * 0.15;
+nArmR.position.y = 1.1 + lift * 0.15;
+} else {
+nArmL.rotation.x = 0;
+nArmR.rotation.x = 0;
+nArmL.position.y = 1.1;
+nArmR.position.y = 1.1;
+}
+}
+if (isRecovered && monitorLerp < 1) {
+monitorLerp = Math.min(1, monitorLerp + dt * 0.4);
+updateMonitorDOM(monitorLerp);
+}
+updateLabels();
+renderer.render(scene, camera);
+}
+animate();
